@@ -358,14 +358,13 @@ async fn serve(mut config: Config, cli: &Cli) -> anyhow::Result<()> {
 
 async fn healthcheck(config: Config) -> anyhow::Result<()> {
     let port = config.port.parse::<u16>().context("invalid server port")?;
-    reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(2))
-        .build()?
-        .get(format!("http://127.0.0.1:{port}/up"))
-        .send()
+    kaunta::http_client::HttpClient::new("kaunta-healthcheck")
+        .get(
+            &format!("http://127.0.0.1:{port}/up"),
+            std::time::Duration::from_secs(2),
+            &[],
+        )
         .await
-        .context("server healthcheck failed")?
-        .error_for_status()
         .context("server or database is unavailable")?;
     Ok(())
 }

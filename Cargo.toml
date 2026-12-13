@@ -27,8 +27,7 @@ maud = "0.27.0"
 mcp-host = { version = "0.29.0", features = ["http", "macros"] }
 md5 = "0.8.0"
 rand = "0.10.0"
-rama = { version = "0.4.0", features = ["http-full"] }
-reqwest = { version = "0.13", default-features = false, features = ["rustls", "stream", "json"] }
+rama = { version = "0.4.0", features = ["http-full", "rustls"] }
 rpassword = "7"
 schemars = "1.0.0-alpha.20"
 semver = "1"

@@ -1,8 +1,13 @@
 mod harness;
 
 use anyhow::{Result, ensure};
-use harness::{Harness, PASSWORD, USER};
-use reqwest::header::{COOKIE, SET_COOKIE};
+use harness::{BoxResult as _, Harness, PASSWORD, USER};
+use rama::http::{
+    BodyExtractExt as _,
+    client::DefaultHttpWebClient,
+    header::{COOKIE, SET_COOKIE},
+    service::client::HttpClientExt as _,
+};
 
 #[tokio::test]
 #[ignore = "requires PostgreSQL"]
@@ -15,8 +20,12 @@ async fn csv_exports() -> Result<()> {
 }
 
 async fn check_exports(env: &Harness) -> Result<()> {
-    let client = reqwest::Client::new();
-    let login_page = client.get(format!("{}/login", env.base)).send().await?;
+    let client = DefaultHttpWebClient::default();
+    let login_page = client
+        .get(format!("{}/login", env.base))
+        .send()
+        .await
+        .anyhow()?;
     let csrf = login_page
         .headers()
         .get_all(SET_COOKIE)
@@ -31,7 +40,8 @@ async fn check_exports(env: &Harness) -> Result<()> {
         .header("x-csrf-token", &csrf)
         .json(&serde_json::json!({"username": USER, "password": PASSWORD}))
         .send()
-        .await?;
+        .await
+        .anyhow()?;
     ensure!(login.status() == 200, "login returned {}", login.status());
     let session = login
         .headers()
@@ -68,7 +78,12 @@ async fn check_exports(env: &Harness) -> Result<()> {
             "{}/api/dashboard/export?website_id={}&days=7&type={kind}{extra}",
             env.base, env.website
         );
-        let response = client.get(&url).header(COOKIE, &cookies).send().await?;
+        let response = client
+            .get(&url)
+            .header(COOKIE, &cookies)
+            .send()
+            .await
+            .anyhow()?;
         ensure!(response.status() == 200, "{kind}: {}", response.status());
         ensure!(
             response.headers()["content-type"] == "text/csv; charset=utf-8",
@@ -79,7 +94,7 @@ async fn check_exports(env: &Harness) -> Result<()> {
                 == format!("attachment; filename=\"kaunta-{kind}-7d.csv\""),
             "{kind}: wrong filename"
         );
-        let body = response.text().await?;
+        let body = response.try_into_string().await.anyhow()?;
         ensure!(body.lines().next() == Some(header), "{kind}: wrong header");
         if let Some(marker) = marker {
             ensure!(body.contains(marker), "{kind}: missing {marker}");
@@ -96,13 +111,14 @@ async fn check_exports(env: &Harness) -> Result<()> {
             .get(&url)
             .header(COOKIE, cookies)
             .send()
-            .await?
+            .await
+            .anyhow()?
             .status()
             == 400,
         "unknown type should be rejected"
     );
     ensure!(
-        client.get(&url).send().await?.status() == 401,
+        client.get(&url).send().await.anyhow()?.status() == 401,
         "missing session should be rejected"
     );
     Ok(())
@@ -121,7 +137,7 @@ async fn check_exclusion(env: &Harness) -> Result<()> {
     let before: i64 = sqlx::query_scalar("SELECT count(*) FROM website_event")
         .fetch_one(env.pool())
         .await?;
-    let response = reqwest::Client::new()
+    let response = DefaultHttpWebClient::default()
         .post(format!("{}/api/send", env.base))
         .header(
             "user-agent",
@@ -137,13 +153,14 @@ async fn check_exclusion(env: &Harness) -> Result<()> {
             }
         }))
         .send()
-        .await?;
+        .await
+        .anyhow()?;
     ensure!(
         response.status().is_success(),
         "tracker send failed: {}",
         response.status()
     );
-    let body: serde_json::Value = response.json().await?;
+    let body: serde_json::Value = response.try_into_json().await.anyhow()?;
     ensure!(
         body.get("excluded") == Some(&serde_json::Value::Bool(true)),
         "{body}"

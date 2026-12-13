@@ -2,7 +2,10 @@
 mod harness;
 
 use anyhow::{Result, ensure};
-use harness::{BrowserTest, Harness};
+use harness::{BoxResult as _, BrowserTest, Harness};
+use rama::http::{
+    BodyExtractExt as _, client::DefaultHttpWebClient, service::client::HttpClientExt as _,
+};
 
 async fn scenario(
     name: &str,
@@ -78,7 +81,7 @@ async fn realtime_feed() -> Result<()> {
         browser.login(&env.base).await?;
         browser.select_website(&env.website).await?;
         browser.wait_for_selector("#live-feed").await?;
-        let response = reqwest::Client::new()
+        let response = DefaultHttpWebClient::default()
             .post(format!("{}/api/send", env.base))
             .header(
                 "user-agent",
@@ -95,7 +98,8 @@ async fn realtime_feed() -> Result<()> {
                 }
             }))
             .send()
-            .await?;
+            .await
+            .anyhow()?;
         ensure!(
             response.status().is_success(),
             "tracker send failed: {}",

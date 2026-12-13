@@ -8,11 +8,25 @@ use chromiumoxide::{
 };
 use futures_util::StreamExt;
 use kaunta::domain::event::{EventInsert, SessionAttributes, SessionUpsert};
+use rama::http::{
+    BodyExtractExt as _, client::DefaultHttpWebClient, service::client::HttpClientExt as _,
+};
 use sqlx::PgPool;
 use tempfile::TempDir;
 use time::OffsetDateTime;
 use tokio::{task::JoinHandle, time::Instant};
 use uuid::Uuid;
+
+/// rama reports plain boxed errors, which `?` cannot turn into `anyhow`.
+pub trait BoxResult<T> {
+    fn anyhow(self) -> anyhow::Result<T>;
+}
+
+impl<T> BoxResult<T> for Result<T, rama::error::BoxError> {
+    fn anyhow(self) -> anyhow::Result<T> {
+        self.map_err(anyhow::Error::from_boxed)
+    }
+}
 
 pub const USER: &str = "e2e_user";
 pub const PASSWORD: &str = "e2e_password_123";
@@ -192,7 +206,7 @@ impl Harness {
         };
         let server = tokio::spawn(async move { kaunta::web::server::serve(state, port).await });
         let base = format!("http://127.0.0.1:{port}");
-        let client = reqwest::Client::new();
+        let client = DefaultHttpWebClient::default();
         let deadline = Instant::now() + Duration::from_secs(15);
         loop {
             if client

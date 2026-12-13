@@ -15,6 +15,10 @@ use rama::{
     net::address::ip::geo::{IpGeoDb, MmdbReader, RAMA_IP_GEO_DB_ENV},
 };
 
+use crate::http_client::{HttpClient, HttpError};
+
+const USER_AGENT: &str = "kaunta-geoip";
+const DOWNLOAD_TIMEOUT: Duration = Duration::from_mins(5);
 pub const DATABASE_FILE: &str = "GeoLite2-City.mmdb";
 const DATABASE_URL: &str = "https://cdn.jsdelivr.net/npm/geolite2-city/GeoLite2-City.mmdb.gz";
 /// Three attempts, ~1s then ~2s apart, so a CDN blip on first boot does not
@@ -151,11 +155,7 @@ async fn download_database(path: &Path) -> anyhow::Result<()> {
     tracing::info!(url = DATABASE_URL, "downloading GeoIP database");
     let compressed = fetch_database
         .retry_async(DOWNLOAD_BACKOFF)
-        .when(|error: &reqwest::Error| {
-            !error
-                .status()
-                .is_some_and(|status| status.is_client_error())
-        })
+        .when(|error: &HttpError| !error.is_client_error())
         .notify(|retry| {
             tracing::warn!(
                 attempt = retry.attempt,
@@ -185,11 +185,9 @@ async fn download_database(path: &Path) -> anyhow::Result<()> {
     Ok(())
 }
 
-async fn fetch_database() -> reqwest::Result<Bytes> {
-    reqwest::get(DATABASE_URL)
-        .await?
-        .error_for_status()?
-        .bytes()
+async fn fetch_database() -> Result<Bytes, HttpError> {
+    HttpClient::new(USER_AGENT)
+        .get_bytes(DATABASE_URL, DOWNLOAD_TIMEOUT)
         .await
 }
 

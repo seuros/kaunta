@@ -7,12 +7,15 @@ use std::{
 
 use anyhow::{Context, bail};
 use flate2::read::GzDecoder;
+use kaunta::http_client::{HttpClient, HttpError};
+use rama::http::StatusCode;
 use semver::Version;
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 
 const LATEST_RELEASE_URL: &str = "https://api.github.com/repos/seuros/kaunta/releases/latest";
 const USER_AGENT: &str = "kaunta-selfupdate";
+const DOWNLOAD_TIMEOUT: Duration = Duration::from_mins(5);
 
 #[derive(Clone, Debug, Deserialize)]
 struct Asset {
@@ -142,29 +145,22 @@ fn parse_version(value: &str) -> anyhow::Result<Version> {
 }
 
 async fn detect_latest() -> anyhow::Result<Release> {
-    let client = reqwest::Client::builder()
-        .timeout(Duration::from_secs(30))
-        .user_agent(USER_AGENT)
-        .build()
-        .context("create GitHub client")?;
-    let response = client
-        .get(LATEST_RELEASE_URL)
-        .header("Accept", "application/vnd.github+json")
-        .header("X-GitHub-Api-Version", "2022-11-28")
-        .send()
+    let release: GithubRelease = HttpClient::new(USER_AGENT)
+        .get_json(
+            LATEST_RELEASE_URL,
+            Duration::from_secs(30),
+            &[
+                ("accept", "application/vnd.github+json"),
+                ("x-github-api-version", "2022-11-28"),
+            ],
+        )
         .await
-        .context("fetch latest GitHub release")?;
-
-    if response.status() == reqwest::StatusCode::NOT_FOUND {
-        bail!("no releases found for seuros/kaunta");
-    }
-    let response = response
-        .error_for_status()
-        .context("GitHub releases API returned an error")?;
-    let release = response
-        .json::<GithubRelease>()
-        .await
-        .context("decode GitHub release")?;
+        .map_err(|error| match error {
+            HttpError::Status(StatusCode::NOT_FOUND) => {
+                anyhow::anyhow!("no releases found for seuros/kaunta")
+            }
+            error => anyhow::Error::new(error).context("fetch latest GitHub release"),
+        })?;
     let version = parse_version(&release.tag_name)
         .with_context(|| format!("invalid version tag {:?}", release.tag_name))?;
 
@@ -190,35 +186,18 @@ fn release_platform() -> anyhow::Result<(&'static str, &'static str)> {
 }
 
 async fn update_to(asset: &Asset, checksum_asset: &Asset, target: &Path) -> anyhow::Result<()> {
-    let client = reqwest::Client::builder()
-        .timeout(Duration::from_mins(5))
-        .user_agent(USER_AGENT)
-        .build()
-        .context("create download client")?;
-    let archive = download(&client, &asset.browser_download_url)
+    let client = HttpClient::new(USER_AGENT);
+    let archive = client
+        .get_bytes(&asset.browser_download_url, DOWNLOAD_TIMEOUT)
         .await
         .context("download release")?;
-    let checksum = download(&client, &checksum_asset.browser_download_url)
+    let checksum = client
+        .get_bytes(&checksum_asset.browser_download_url, DOWNLOAD_TIMEOUT)
         .await
         .context("download release checksum")?;
-    let checksum = String::from_utf8(checksum).context("release checksum is not UTF-8")?;
+    let checksum = String::from_utf8(checksum.to_vec()).context("release checksum is not UTF-8")?;
 
     install_archive(&archive, &checksum, &asset.name, target)
-}
-
-async fn download(client: &reqwest::Client, url: &str) -> anyhow::Result<Vec<u8>> {
-    let response = client
-        .get(url)
-        .send()
-        .await
-        .context("send download request")?
-        .error_for_status()
-        .context("download returned an error")?;
-    Ok(response
-        .bytes()
-        .await
-        .context("read download body")?
-        .to_vec())
 }
 
 /// Verify the archive against its published checksum, then install the
