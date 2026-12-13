@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.123.0](https://github.com/seuros/kaunta/compare/v0.122.1...v0.123.0) (2026-12-13)
+
+
+### Features
+
+* move outbound HTTP to rama and refresh the dependency stack ([0aefc91](https://github.com/seuros/kaunta/commit/0aefc9169683085637eff977520b130841d33c8c))
+
 ## [0.122.1](https://github.com/seuros/kaunta/compare/v0.122.0...v0.122.1) (2026-10-02)
 
 
