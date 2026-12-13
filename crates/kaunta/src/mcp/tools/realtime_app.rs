@@ -107,9 +107,9 @@ impl KauntaMcp {
         &self,
         ctx: Ctx<'_>,
         params: Parameters<RealtimeParams>,
-    ) -> ToolResult {
+    ) -> Result<RealtimePanel, ToolError> {
         let RealtimeParams { website, limit } = params.0;
-        structured(self.realtime_panel(&ctx, &website, limit).await?)
+        self.realtime_panel(&ctx, &website, limit).await
     }
 
     /// Poll for newer activity. Called by the rendered view on a timer, so
@@ -126,9 +126,9 @@ impl KauntaMcp {
         &self,
         ctx: Ctx<'_>,
         params: Parameters<RealtimeParams>,
-    ) -> ToolResult {
+    ) -> Result<RealtimePanel, ToolError> {
         let RealtimeParams { website, limit } = params.0;
-        structured(self.realtime_panel(&ctx, &website, limit).await?)
+        self.realtime_panel(&ctx, &website, limit).await
     }
 }
 

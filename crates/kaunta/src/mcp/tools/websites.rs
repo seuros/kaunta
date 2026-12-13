@@ -30,7 +30,11 @@ impl KauntaMcp {
         idempotent = true,
         output = "WebsiteList"
     )]
-    async fn list_websites(&self, ctx: Ctx<'_>, _params: Parameters<()>) -> ToolResult {
+    async fn list_websites(
+        &self,
+        ctx: Ctx<'_>,
+        _params: Parameters<()>,
+    ) -> Result<WebsiteList, ToolError> {
         let websites = match crate::mcp::session_scope(&ctx) {
             crate::mcp::Scope::User(user_id) => {
                 crate::db::websites::list_for_user(&self.pool, user_id)
@@ -41,7 +45,7 @@ impl KauntaMcp {
                 .await
                 .map_err(crate::mcp::execution_error)?,
         };
-        structured(WebsiteList {
+        Ok(WebsiteList {
             websites: websites
                 .into_iter()
                 .map(|site| WebsiteSummary {

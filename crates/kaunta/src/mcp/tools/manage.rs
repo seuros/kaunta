@@ -86,7 +86,7 @@ impl KauntaMcp {
         &self,
         ctx: Ctx<'_>,
         params: Parameters<CreateWebsiteParams>,
-    ) -> ToolResult {
+    ) -> Result<CreateWebsiteOutput, ToolError> {
         let CreateWebsiteParams { domain, name } = params.0;
         let name = name.unwrap_or_else(|| domain.clone());
         crate::mcp::require_confirmation(
@@ -97,7 +97,7 @@ impl KauntaMcp {
         let website = crate::db::websites::create(&self.pool, &domain, &name, &[], None)
             .await
             .map_err(|error| ToolError::Execution(error.to_string()))?;
-        structured(CreateWebsiteOutput {
+        Ok(CreateWebsiteOutput {
             id: website.website_id.to_string(),
             domain: website.domain,
             name: website.name,
@@ -117,7 +117,7 @@ impl KauntaMcp {
         &self,
         ctx: Ctx<'_>,
         params: Parameters<UpdateWebsiteParams>,
-    ) -> ToolResult {
+    ) -> Result<UpdateWebsiteOutput, ToolError> {
         let UpdateWebsiteParams {
             website,
             name,
@@ -164,7 +164,7 @@ impl KauntaMcp {
         let updated = crate::db::websites::get_by_id(&self.pool, website_id)
             .await
             .map_err(crate::mcp::execution_error)?;
-        structured(UpdateWebsiteOutput {
+        Ok(UpdateWebsiteOutput {
             id: updated.website_id.to_string(),
             domain: updated.domain,
             name: updated.name,
@@ -188,7 +188,7 @@ impl KauntaMcp {
         &self,
         ctx: Ctx<'_>,
         params: Parameters<DeleteWebsiteParams>,
-    ) -> ToolResult {
+    ) -> Result<DeleteWebsiteOutput, ToolError> {
         let DeleteWebsiteParams { website, cancel } = params.0;
         let website_id = self.resolve_website(&ctx, &website).await?;
         let current = crate::db::websites::get_by_id(&self.pool, website_id)
@@ -205,7 +205,7 @@ impl KauntaMcp {
                     current.domain
                 )));
             }
-            return structured(DeleteWebsiteOutput {
+            return Ok(DeleteWebsiteOutput {
                 domain: current.domain,
                 status: "cancelled".into(),
                 pending_since: None,
@@ -240,13 +240,13 @@ impl KauntaMcp {
             .await
             .map_err(|error| ToolError::Execution(error.to_string()))?
         {
-            DeleteOutcome::Deleted(_) => structured(DeleteWebsiteOutput {
+            DeleteOutcome::Deleted(_) => Ok(DeleteWebsiteOutput {
                 domain: current.domain,
                 status: "deleted".into(),
                 pending_since: None,
                 deletable_after: None,
             }),
-            DeleteOutcome::PendingSince(since) => structured(DeleteWebsiteOutput {
+            DeleteOutcome::PendingSince(since) => Ok(DeleteWebsiteOutput {
                 domain: current.domain,
                 status: "pending".into(),
                 pending_since: Some(rfc3339(since)),
@@ -284,7 +284,7 @@ impl KauntaMcp {
         &self,
         ctx: Ctx<'_>,
         params: Parameters<RestoreWebsiteParams>,
-    ) -> ToolResult {
+    ) -> Result<RestoreWebsiteOutput, ToolError> {
         let RestoreWebsiteParams { website } = params.0;
         let deleted = crate::db::websites::find_deleted(&self.pool, &website)
             .await
@@ -300,7 +300,7 @@ impl KauntaMcp {
         let restored = crate::db::websites::restore(&self.pool, deleted.website_id)
             .await
             .map_err(|error| ToolError::Execution(error.to_string()))?;
-        structured(RestoreWebsiteOutput {
+        Ok(RestoreWebsiteOutput {
             id: restored.website_id.to_string(),
             domain: restored.domain,
             name: restored.name,

@@ -51,11 +51,15 @@ impl KauntaMcp {
         visible = "crate::mcp::operator_visible(ctx)",
         output = "ExclusionList"
     )]
-    async fn list_exclusions(&self, _ctx: Ctx<'_>, _params: Parameters<()>) -> ToolResult {
+    async fn list_exclusions(
+        &self,
+        _ctx: Ctx<'_>,
+        _params: Parameters<()>,
+    ) -> Result<ExclusionList, ToolError> {
         let stored = crate::db::exclusions::list(&self.pool)
             .await
             .map_err(crate::mcp::execution_error)?;
-        structured(ExclusionList {
+        Ok(ExclusionList {
             exclusions: stored
                 .into_iter()
                 .map(|entry| ExclusionEntry {
@@ -78,13 +82,14 @@ impl KauntaMcp {
         name = "add_exclusion",
         idempotent = true,
         task_support = "optional",
-        visible = "crate::mcp::operator_visible(ctx)"
+        visible = "crate::mcp::operator_visible(ctx)",
+        output = "ExclusionEntry"
     )]
     async fn add_exclusion(
         &self,
         ctx: Ctx<'_>,
         params: Parameters<AddExclusionParams>,
-    ) -> ToolResult {
+    ) -> Result<ExclusionEntry, ToolError> {
         let AddExclusionParams { rule, note } = params.0;
         let rule = rule.trim();
         if !crate::domain::config::is_ip_rule(rule) {
@@ -97,7 +102,7 @@ impl KauntaMcp {
         let entry = crate::db::exclusions::add(&self.pool, rule, note.trim())
             .await
             .map_err(crate::mcp::execution_error)?;
-        structured(ExclusionEntry {
+        Ok(ExclusionEntry {
             id: entry.excluded_address_id.to_string(),
             rule: entry.rule,
             note: entry.note,
@@ -121,7 +126,7 @@ impl KauntaMcp {
         &self,
         ctx: Ctx<'_>,
         params: Parameters<RemoveExclusionParams>,
-    ) -> ToolResult {
+    ) -> Result<RemovedExclusion, ToolError> {
         let exclusion = params.0.exclusion;
         crate::mcp::require_confirmation(&ctx, &format!("Record traffic from {exclusion} again?"))
             .await?;
@@ -129,7 +134,7 @@ impl KauntaMcp {
             .await
             .map_err(crate::mcp::execution_error)?
             .ok_or_else(|| ToolError::InvalidArguments(format!("no exclusion {exclusion:?}")))?;
-        structured(RemovedExclusion { removed })
+        Ok(RemovedExclusion { removed })
     }
 }
 

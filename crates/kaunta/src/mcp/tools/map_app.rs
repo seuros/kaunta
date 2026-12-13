@@ -78,9 +78,13 @@ impl KauntaMcp {
         ui = "ui://kaunta/map",
         output = "MapPanel"
     )]
-    async fn map_panel_tool(&self, ctx: Ctx<'_>, params: Parameters<MapParams>) -> ToolResult {
+    async fn map_panel_tool(
+        &self,
+        ctx: Ctx<'_>,
+        params: Parameters<MapParams>,
+    ) -> Result<MapPanel, ToolError> {
         let MapParams { website, days } = params.0;
-        structured(self.map_panel(&ctx, &website, days).await?)
+        self.map_panel(&ctx, &website, days).await
     }
 
     /// Re-read the map for another period. Called by the rendered view.
@@ -92,9 +96,13 @@ impl KauntaMcp {
         ui_visibility = "app",
         output = "MapPanel"
     )]
-    async fn map_panel_refresh(&self, ctx: Ctx<'_>, params: Parameters<MapParams>) -> ToolResult {
+    async fn map_panel_refresh(
+        &self,
+        ctx: Ctx<'_>,
+        params: Parameters<MapParams>,
+    ) -> Result<MapPanel, ToolError> {
         let MapParams { website, days } = params.0;
-        structured(self.map_panel(&ctx, &website, days).await?)
+        self.map_panel(&ctx, &website, days).await
     }
 }
 

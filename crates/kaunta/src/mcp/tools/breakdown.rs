@@ -51,7 +51,11 @@ impl KauntaMcp {
         idempotent = true,
         output = "BreakdownOutput"
     )]
-    async fn breakdown(&self, ctx: Ctx<'_>, params: Parameters<BreakdownParams>) -> ToolResult {
+    async fn breakdown(
+        &self,
+        ctx: Ctx<'_>,
+        params: Parameters<BreakdownParams>,
+    ) -> Result<BreakdownOutput, ToolError> {
         let BreakdownParams {
             website,
             dimension,
@@ -111,7 +115,7 @@ impl KauntaMcp {
             .await
         };
         let (items, total_count) = breakdown_call.map_err(crate::mcp::execution_error)?;
-        structured(BreakdownOutput {
+        Ok(BreakdownOutput {
             dimension,
             entries: items
                 .into_iter()

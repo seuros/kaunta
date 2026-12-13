@@ -55,7 +55,7 @@ impl KauntaMcp {
         &self,
         ctx: Ctx<'_>,
         params: Parameters<OverviewParams>,
-    ) -> ToolResult {
+    ) -> Result<OverviewOutput, ToolError> {
         let OverviewParams { website, days } = params.0;
         crate::mcp::validate_days(days)?;
         let website_id = self.resolve_website(&ctx, &website).await?;
@@ -67,7 +67,7 @@ impl KauntaMcp {
         )
         .await
         .map_err(crate::mcp::execution_error)?;
-        structured(OverviewOutput {
+        Ok(OverviewOutput {
             visitors_change_pct: change_pct(overview.visitors, overview.prev_visitors),
             pageviews_change_pct: change_pct(overview.pageviews, overview.prev_pageviews),
             visitors: overview.visitors,

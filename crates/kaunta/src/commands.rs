@@ -16,7 +16,7 @@ use serde::Serialize;
 use sqlx::{AssertSqlSafe, PgPool};
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 use url::Url;
-use usage::{Args, Subcommands};
+use usage_rs::{Args, Subcommands};
 use uuid::Uuid;
 
 #[derive(Debug, Args)]
@@ -1722,6 +1722,7 @@ fn check_data_directory(config: &Config) -> CheckResult {
     let path = config.data_dir.join(".kaunta-write-test");
     match fs::write(&path, b"test") {
         Ok(()) => {
+            // Best-effort cleanup of the probe file; the check already passed.
             let _ = fs::remove_file(path);
             CheckResult::passed("Data Directory Writable", None)
         }

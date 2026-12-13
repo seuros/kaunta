@@ -156,12 +156,16 @@ impl KauntaMcp {
         idempotent = true,
         output = "GoalList"
     )]
-    async fn list_goals(&self, ctx: Ctx<'_>, params: Parameters<ListGoalsParams>) -> ToolResult {
+    async fn list_goals(
+        &self,
+        ctx: Ctx<'_>,
+        params: Parameters<ListGoalsParams>,
+    ) -> Result<GoalList, ToolError> {
         let website_id = self.resolve_website(&ctx, &params.0.website).await?;
         let goals = crate::db::goals::list(&self.pool, website_id)
             .await
             .map_err(crate::mcp::execution_error)?;
-        structured(GoalList {
+        Ok(GoalList {
             goals: goals.into_iter().map(summarize).collect(),
         })
     }
@@ -174,7 +178,11 @@ impl KauntaMcp {
         idempotent = true,
         output = "GoalStatsOutput"
     )]
-    async fn goal_stats(&self, ctx: Ctx<'_>, params: Parameters<GoalStatsParams>) -> ToolResult {
+    async fn goal_stats(
+        &self,
+        ctx: Ctx<'_>,
+        params: Parameters<GoalStatsParams>,
+    ) -> Result<GoalStatsOutput, ToolError> {
         let GoalStatsParams {
             website,
             goal,
@@ -190,7 +198,7 @@ impl KauntaMcp {
         )
         .await
         .map_err(crate::mcp::execution_error)?;
-        structured(GoalStatsOutput {
+        Ok(GoalStatsOutput {
             goal: goal.name,
             completions: analytics.completions,
             unique_sessions: analytics.unique_sessions,
@@ -206,9 +214,14 @@ impl KauntaMcp {
         name = "create_goal",
         idempotent = false,
         task_support = "optional",
-        visible = "crate::mcp::operator_visible(ctx)"
+        visible = "crate::mcp::operator_visible(ctx)",
+        output = "GoalSummary"
     )]
-    async fn create_goal(&self, ctx: Ctx<'_>, params: Parameters<CreateGoalParams>) -> ToolResult {
+    async fn create_goal(
+        &self,
+        ctx: Ctx<'_>,
+        params: Parameters<CreateGoalParams>,
+    ) -> Result<GoalSummary, ToolError> {
         let CreateGoalParams {
             website,
             name,
@@ -233,7 +246,7 @@ impl KauntaMcp {
         )
         .await
         .map_err(crate::mcp::execution_error)?;
-        structured(summarize(goal))
+        Ok(summarize(goal))
     }
 
     /// Update a goal's name, kind, or target. Requires human confirmation
@@ -242,9 +255,14 @@ impl KauntaMcp {
         name = "update_goal",
         idempotent = false,
         task_support = "optional",
-        visible = "crate::mcp::operator_visible(ctx)"
+        visible = "crate::mcp::operator_visible(ctx)",
+        output = "GoalSummary"
     )]
-    async fn update_goal(&self, ctx: Ctx<'_>, params: Parameters<UpdateGoalParams>) -> ToolResult {
+    async fn update_goal(
+        &self,
+        ctx: Ctx<'_>,
+        params: Parameters<UpdateGoalParams>,
+    ) -> Result<GoalSummary, ToolError> {
         let UpdateGoalParams {
             website,
             goal,
@@ -289,7 +307,7 @@ impl KauntaMcp {
         .await
         .map_err(crate::mcp::execution_error)?
         .ok_or_else(|| ToolError::Execution("goal disappeared during update".into()))?;
-        structured(summarize(updated))
+        Ok(summarize(updated))
     }
 
     /// Delete a goal and its recorded completions. Requires human
@@ -302,7 +320,11 @@ impl KauntaMcp {
         visible = "crate::mcp::operator_visible(ctx)",
         output = "DeleteGoalOutput"
     )]
-    async fn delete_goal(&self, ctx: Ctx<'_>, params: Parameters<DeleteGoalParams>) -> ToolResult {
+    async fn delete_goal(
+        &self,
+        ctx: Ctx<'_>,
+        params: Parameters<DeleteGoalParams>,
+    ) -> Result<DeleteGoalOutput, ToolError> {
         let DeleteGoalParams { website, goal } = params.0;
         let goal = self.resolve_goal(&ctx, &website, &goal).await?;
         crate::mcp::require_confirmation(
@@ -317,7 +339,7 @@ impl KauntaMcp {
             .await
             .map_err(crate::mcp::execution_error)?
             .ok_or_else(|| ToolError::Execution("goal disappeared during delete".into()))?;
-        structured(DeleteGoalOutput { deleted: goal.name })
+        Ok(DeleteGoalOutput { deleted: goal.name })
     }
 }
 

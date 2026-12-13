@@ -42,7 +42,11 @@ impl KauntaMcp {
         visible = "crate::mcp::operator_visible(ctx)",
         output = "BackupOutput"
     )]
-    async fn create_backup(&self, _ctx: Ctx<'_>, params: Parameters<BackupParams>) -> ToolResult {
+    async fn create_backup(
+        &self,
+        _ctx: Ctx<'_>,
+        params: Parameters<BackupParams>,
+    ) -> Result<BackupOutput, ToolError> {
         let BackupParams { mode, days } = params.0;
         let backup_mode = match mode.as_str() {
             "full" => BackupMode::Full,
@@ -72,7 +76,7 @@ impl KauntaMcp {
         let expires_at = (OffsetDateTime::now_utc() + time::Duration::hours(1))
             .format(&Rfc3339)
             .map_err(|error| ToolError::Internal(error.to_string()))?;
-        structured(BackupOutput {
+        Ok(BackupOutput {
             download_path: format!("/backups/{}", backup.file_name),
             file_name: backup.file_name,
             sha256: backup.sha256,

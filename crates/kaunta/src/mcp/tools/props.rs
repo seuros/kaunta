@@ -55,7 +55,7 @@ impl KauntaMcp {
         &self,
         ctx: Ctx<'_>,
         params: Parameters<PropsBreakdownParams>,
-    ) -> ToolResult {
+    ) -> Result<PropsBreakdownOutput, ToolError> {
         let PropsBreakdownParams {
             website,
             event,
@@ -80,7 +80,7 @@ impl KauntaMcp {
         )
         .await
         .map_err(crate::mcp::execution_error)?;
-        structured(PropsBreakdownOutput {
+        Ok(PropsBreakdownOutput {
             event,
             prop,
             entries: items

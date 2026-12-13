@@ -3,7 +3,7 @@ use std::{env, fs, path::PathBuf};
 use anyhow::{Context, bail};
 use kaunta::domain::{config::Config, lifecycle::ApplicationLifecycle, website::ProxyMode};
 use tracing_subscriber::{EnvFilter, layer::SubscriberExt, util::SubscriberInitExt};
-use usage::Subcommands;
+use usage_rs::Subcommands;
 
 mod commands;
 mod self_update;
@@ -11,7 +11,7 @@ mod website_sync;
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
-#[derive(Debug, usage::Cli)]
+#[derive(Debug, usage_rs::Cli)]
 #[usage(bin = "kaunta", version = VERSION, about = "Analytics without bloat")]
 struct Cli {
     #[usage(

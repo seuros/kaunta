@@ -64,7 +64,7 @@ pub fn service(
     data_dir: std::path::PathBuf,
     version: &str,
 ) -> anyhow::Result<McpHttpService> {
-    let server = crate::mcp::build_server(pool.clone(), database_url, data_dir, version);
+    let server = crate::mcp::build_server(pool.clone(), database_url, data_dir, version)?;
     let config = HttpTransportConfig {
         endpoint: "/mcp".into(),
         localhost_only: false,

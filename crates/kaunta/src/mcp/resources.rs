@@ -88,26 +88,26 @@ impl KauntaMcp {
     }
 }
 
-pub fn router() -> McpResourceRouter<KauntaMcp> {
-    McpResourceRouter::new()
+pub fn router() -> Result<McpResourceRouter<KauntaMcp>, mcp_host::prelude::AppsError> {
+    Ok(McpResourceRouter::new()
         .with_resource(
-            KauntaMcp::overview_view_resource_info(),
+            KauntaMcp::overview_view_resource_info()?,
             KauntaMcp::overview_view_handler,
             None,
         )
         .with_resource(
-            KauntaMcp::realtime_view_resource_info(),
+            KauntaMcp::realtime_view_resource_info()?,
             KauntaMcp::realtime_view_handler,
             None,
         )
         .with_resource(
-            KauntaMcp::map_view_resource_info(),
+            KauntaMcp::map_view_resource_info()?,
             KauntaMcp::map_view_handler,
             None,
         )
         .with_resource(
-            KauntaMcp::goals_view_resource_info(),
+            KauntaMcp::goals_view_resource_info()?,
             KauntaMcp::goals_view_handler,
             None,
-        )
+        ))
 }

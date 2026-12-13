@@ -121,9 +121,13 @@ impl KauntaMcp {
         ui = "ui://kaunta/goals",
         output = "GoalsPanel"
     )]
-    async fn goals_panel_tool(&self, ctx: Ctx<'_>, params: Parameters<GoalsParams>) -> ToolResult {
+    async fn goals_panel_tool(
+        &self,
+        ctx: Ctx<'_>,
+        params: Parameters<GoalsParams>,
+    ) -> Result<GoalsPanel, ToolError> {
         let GoalsParams { website, days } = params.0;
-        structured(self.goals_panel(&ctx, &website, days).await?)
+        self.goals_panel(&ctx, &website, days).await
     }
 
     /// Re-read the panel. Called by the rendered view.
@@ -139,9 +143,9 @@ impl KauntaMcp {
         &self,
         ctx: Ctx<'_>,
         params: Parameters<GoalsParams>,
-    ) -> ToolResult {
+    ) -> Result<GoalsPanel, ToolError> {
         let GoalsParams { website, days } = params.0;
-        structured(self.goals_panel(&ctx, &website, days).await?)
+        self.goals_panel(&ctx, &website, days).await
     }
 
     /// Create a goal from the panel and return the refreshed panel. The
@@ -155,7 +159,11 @@ impl KauntaMcp {
         visible = "crate::mcp::operator_visible(ctx)",
         output = "GoalsPanel"
     )]
-    async fn goals_panel_add(&self, ctx: Ctx<'_>, params: Parameters<AddGoalParams>) -> ToolResult {
+    async fn goals_panel_add(
+        &self,
+        ctx: Ctx<'_>,
+        params: Parameters<AddGoalParams>,
+    ) -> Result<GoalsPanel, ToolError> {
         let AddGoalParams {
             website,
             name,
@@ -189,7 +197,7 @@ impl KauntaMcp {
         )
         .await
         .map_err(crate::mcp::execution_error)?;
-        structured(self.goals_panel(&ctx, &website, days).await?)
+        self.goals_panel(&ctx, &website, days).await
     }
 
     /// Delete a goal from the panel and return the refreshed panel. The
@@ -208,7 +216,7 @@ impl KauntaMcp {
         &self,
         ctx: Ctx<'_>,
         params: Parameters<DropGoalParams>,
-    ) -> ToolResult {
+    ) -> Result<GoalsPanel, ToolError> {
         let DropGoalParams {
             website,
             goal,
@@ -227,7 +235,7 @@ impl KauntaMcp {
             .await
             .map_err(crate::mcp::execution_error)?
             .ok_or_else(|| ToolError::Execution("goal disappeared during delete".into()))?;
-        structured(self.goals_panel(&ctx, &website, days).await?)
+        self.goals_panel(&ctx, &website, days).await
     }
 }
 

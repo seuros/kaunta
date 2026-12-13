@@ -35,14 +35,16 @@ impl KauntaMcp {
         self.data_dir.join("backups")
     }
 
-    #[must_use]
-    pub fn router() -> McpRouter<Self> {
-        McpRouter::new(
+    /// # Errors
+    ///
+    /// Returns an error when a MCP app resource declaration is invalid.
+    pub fn router() -> Result<McpRouter<Self>, AppsError> {
+        Ok(McpRouter::new(
             tools::router(),
             Default::default(),
-            resources::router(),
+            resources::router()?,
             Default::default(),
-        )
+        ))
     }
 
     /// Resolve a website identifier that may be a UUID or a domain name,
@@ -156,14 +158,34 @@ fn execution_error(error: impl std::fmt::Display) -> ToolError {
     ToolError::Execution(error.to_string())
 }
 
+/// Three failures within a minute open a tool's circuit; it recovers after a
+/// 10 second cooldown and two successful probes.
+fn breaker_policy() -> mcp_host::breaker_machines::Policy {
+    use mcp_host::breaker_machines::{Policy, Recovery, Threshold};
+    use std::{num::NonZeroU32, time::Duration};
+    let threshold = Threshold::new(NonZeroU32::new(3), None, 0).expect("three failures");
+    let recovery = Recovery::new(
+        Duration::from_secs(10),
+        0.0,
+        NonZeroU32::new(2).expect("two is not zero"),
+        NonZeroU32::MIN,
+    )
+    .expect("a 10s cooldown is a valid recovery");
+    Policy::new(threshold, Duration::from_secs(60), recovery, None)
+        .expect("a minute is a valid window")
+}
+
 /// Build the MCP server with kaunta's analytics tools registered.
-#[must_use]
+///
+/// # Errors
+///
+/// Returns an error when the MCP app resources or a route are refused.
 pub fn build_server(
     pool: PgPool,
     database_url: String,
     data_dir: std::path::PathBuf,
     version: &str,
-) -> Server {
+) -> anyhow::Result<Server> {
     let server = Server::builder("kaunta", version)
         .with_title("Kaunta Analytics")
         .with_description(
@@ -173,16 +195,16 @@ pub fn build_server(
         .with_tools(false)
         .with_mcp_apps()
         .with_circuit_breaker(ToolBreakerConfig {
-            failure_threshold: 3,
-            failure_window_secs: 60.0,
-            half_open_timeout_secs: 10.0,
-            success_threshold: 2,
+            policy: breaker_policy(),
             call_timeout_secs: 30.0,
+            ..Default::default()
         })
         .build();
-    server.register_router(
-        KauntaMcp::router(),
-        Arc::new(KauntaMcp::new(pool, database_url, data_dir)),
-    );
     server
+        .register_router(
+            KauntaMcp::router().map_err(|error| anyhow::anyhow!("mcp app resources: {error}"))?,
+            Arc::new(KauntaMcp::new(pool, database_url, data_dir)),
+        )
+        .map_err(|error| anyhow::anyhow!("mcp router registration: {error}"))?;
+    Ok(server)
 }

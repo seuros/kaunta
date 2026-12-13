@@ -39,7 +39,11 @@ impl KauntaMcp {
         idempotent = true,
         output = "CountriesOutput"
     )]
-    async fn country_stats(&self, ctx: Ctx<'_>, params: Parameters<CountriesParams>) -> ToolResult {
+    async fn country_stats(
+        &self,
+        ctx: Ctx<'_>,
+        params: Parameters<CountriesParams>,
+    ) -> Result<CountriesOutput, ToolError> {
         let CountriesParams { website, days } = params.0;
         crate::mcp::validate_days(days)?;
         let website_id = self.resolve_website(&ctx, &website).await?;
@@ -51,7 +55,7 @@ impl KauntaMcp {
         )
         .await
         .map_err(crate::mcp::execution_error)?;
-        structured(CountriesOutput {
+        Ok(CountriesOutput {
             countries: map
                 .data
                 .into_iter()

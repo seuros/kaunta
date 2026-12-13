@@ -49,11 +49,11 @@ toml.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 url.workspace = true
-usage.workspace = true
+usage-rs.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]
-tempfile = "3"
+tempfile.workspace = true
 time = { workspace = true, features = ["macros"] }
 
 [lints]

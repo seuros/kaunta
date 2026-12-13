@@ -37,7 +37,11 @@ impl KauntaMcp {
         idempotent = true,
         output = "TimeseriesOutput"
     )]
-    async fn timeseries(&self, ctx: Ctx<'_>, params: Parameters<TimeseriesParams>) -> ToolResult {
+    async fn timeseries(
+        &self,
+        ctx: Ctx<'_>,
+        params: Parameters<TimeseriesParams>,
+    ) -> Result<TimeseriesOutput, ToolError> {
         let TimeseriesParams { website, days } = params.0;
         crate::mcp::validate_days(days)?;
         let website_id = self.resolve_website(&ctx, &website).await?;
@@ -49,7 +53,7 @@ impl KauntaMcp {
         )
         .await
         .map_err(crate::mcp::execution_error)?;
-        structured(TimeseriesOutput {
+        Ok(TimeseriesOutput {
             points: points
                 .into_iter()
                 .map(|point| TimeseriesPoint {
