@@ -1,4 +1,4 @@
-FROM rust:1.99.0-alpine AS builder
+FROM rust:1.100.0-alpine AS builder
 
 # musl-dev links the static binary; the rest is what the crypto crates
 # need to compile their C shims.

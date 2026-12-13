@@ -72,7 +72,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@v1
         if: matrix.os != 'freebsd'
         with:
-          toolchain: 1.99.0
+          toolchain: 1.100.0
       - name: Validate release version
         shell: bash
         run: |
@@ -101,7 +101,7 @@ jobs:
             LIBCLANG_PATH=$(dirname "$(ls /usr/local/llvm*/lib/libclang.so | sort -V | tail -n 1)")
             export LIBCLANG_PATH
             curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
-              | sh -s -- -y --profile minimal --default-toolchain 1.99.0
+              | sh -s -- -y --profile minimal --default-toolchain 1.100.0
             . "$HOME/.cargo/env"
             # Outside the synced tree, or copyback hauls target/ to the host.
             CARGO_TARGET_DIR=/var/tmp/kaunta-target cargo build --locked --release -p kaunta
