@@ -1,4 +1,4 @@
-use maud::{DOCTYPE, Markup, html};
+use maud::{DOCTYPE, Html, html};
 
 /// Assets are served with a year-long immutable Cache-Control (and cached by
 /// Cloudflare accordingly), so every asset URL carries the crate version as a
@@ -7,7 +7,7 @@ fn asset(path: &str) -> String {
     format!("{path}?v={}", env!("CARGO_PKG_VERSION"))
 }
 
-fn head(title: &str) -> Markup {
+fn head(title: &str) -> Html {
     html! {
         head {
             meta charset="utf-8";
@@ -21,7 +21,7 @@ fn head(title: &str) -> Markup {
     }
 }
 
-pub fn index(version: &str) -> Markup {
+pub fn index(version: &str) -> Html {
     html! {
         (DOCTYPE)
         html lang="en" {
@@ -38,7 +38,7 @@ pub fn index(version: &str) -> Markup {
     }
 }
 
-pub fn login(version: &str) -> Markup {
+pub fn login(version: &str) -> Html {
     html! {
         (DOCTYPE)
         html lang="en" {
@@ -74,7 +74,7 @@ const CLEAR_FILTERS: &str =
 const FILTERS: &str =
     "{country: $filterCountry, browser: $filterBrowser, device: $filterDevice, page: $filterPage}";
 
-pub fn dashboard(title: &str, version: &str) -> Markup {
+pub fn dashboard(title: &str, version: &str) -> Html {
     let init = match title {
         "Websites" => "@get('/api/dashboard/websites-init')",
         _ => "@get('/api/dashboard/campaigns-init' + window.location.search)",
@@ -187,7 +187,7 @@ pub fn dashboard(title: &str, version: &str) -> Markup {
 
 /// Active-filter chips; each clears its own filter and re-arms the loading
 /// skeletons. Rendered on the pages whose queries honor the filters.
-fn filter_chips() -> Markup {
+fn filter_chips() -> Html {
     html! {
         div class="filter-chips" data-show="!!($filterCountry || $filterBrowser || $filterDevice || $filterPage)" {
             span { "Filtered to" }
@@ -206,7 +206,7 @@ fn filter_chips() -> Markup {
     }
 }
 
-fn table(id: &str, headings: &[&str]) -> Markup {
+fn table(id: &str, headings: &[&str]) -> Html {
     html! {
         table {
             thead { tr { @for heading in headings { th scope="col" { (heading) } } } }
@@ -215,7 +215,7 @@ fn table(id: &str, headings: &[&str]) -> Markup {
     }
 }
 
-fn overview() -> Markup {
+fn overview() -> Html {
     html! {
         p data-show="$statsError" data-text="$statsError" role="alert" {}
         p data-show="$chartError" data-text="$chartError" role="alert" {}
@@ -285,7 +285,7 @@ fn overview() -> Markup {
     }
 }
 
-fn websites() -> Markup {
+fn websites() -> Html {
     html! {
         div data-effect="window.kaunta.cards($_websites)" {}
         div data-effect="if ($websitesReload) { $websitesReload = false; @get('/api/dashboard/websites-init') }" {}
@@ -313,7 +313,7 @@ fn websites() -> Markup {
     }
 }
 
-fn goals() -> Markup {
+fn goals() -> Html {
     html! {
         div data-effect="if ($selectedWebsite) @get('/api/dashboard/goals?' + window.kaunta.query($selectedWebsite, $days))" {}
         div data-effect="window.kaunta.goals($_goals)" {}

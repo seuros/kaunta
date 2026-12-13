@@ -7,8 +7,10 @@ use std::{
     time::Duration,
 };
 
+use std::num::NonZeroU8;
+
 use anyhow::Context as _;
-use chrono_machines::{AsyncRetryable as _, ExponentialBackoff};
+use chrono_machines::{Exponential, Retry, Strategy};
 use flate2::read::GzDecoder;
 use rama::{
     bytes::Bytes,
@@ -23,12 +25,12 @@ pub const DATABASE_FILE: &str = "GeoLite2-City.mmdb";
 const DATABASE_URL: &str = "https://cdn.jsdelivr.net/npm/geolite2-city/GeoLite2-City.mmdb.gz";
 /// Three attempts, ~1s then ~2s apart, so a CDN blip on first boot does not
 /// disable location enrichment until the next restart.
-const DOWNLOAD_BACKOFF: ExponentialBackoff = ExponentialBackoff {
-    max_attempts: 3,
-    base_delay_ms: 1_000,
-    multiplier: 2.0,
-    max_delay_ms: 5_000,
-    jitter_factor: 0.5,
+const DOWNLOAD_BACKOFF: Retry = {
+    let Some(shape) = Exponential::new(Duration::from_secs(1), 2.0, Duration::from_secs(5), 0.5)
+    else {
+        panic!("download backoff shape is valid");
+    };
+    Retry::new(Strategy::Exponential(shape), NonZeroU8::new(3))
 };
 
 #[derive(Clone, Default)]
@@ -144,6 +146,33 @@ pub fn database_path(data_dir: &Path) -> PathBuf {
     data_dir.join(DATABASE_FILE)
 }
 
+async fn fetch_with_retry() -> anyhow::Result<Bytes> {
+    let mut backoff = DOWNLOAD_BACKOFF;
+    loop {
+        let error = match fetch_database().await {
+            Ok(bytes) => return Ok(bytes),
+            Err(error) => error,
+        };
+        let attempts = backoff.failures().saturating_add(1);
+        let delay = if error.is_client_error() {
+            None
+        } else {
+            backoff.failed(rand::random()).ok()
+        };
+        let Some(delay) = delay else {
+            return Err(anyhow::Error::new(error)
+                .context(format!("download GeoIP database ({attempts} attempts)")));
+        };
+        tracing::warn!(
+            attempt = attempts,
+            next_delay_ms = u64::try_from(delay.as_millis()).unwrap_or(u64::MAX),
+            ?error,
+            "GeoIP download failed; retrying"
+        );
+        tokio::time::sleep(delay).await;
+    }
+}
+
 async fn download_database(path: &Path) -> anyhow::Result<()> {
     let parent = path
         .parent()
@@ -153,30 +182,7 @@ async fn download_database(path: &Path) -> anyhow::Result<()> {
         .with_context(|| format!("create GeoIP data directory {}", parent.display()))?;
 
     tracing::info!(url = DATABASE_URL, "downloading GeoIP database");
-    let compressed = fetch_database
-        .retry_async(DOWNLOAD_BACKOFF)
-        .when(|error: &HttpError| !error.is_client_error())
-        .notify(|retry| {
-            tracing::warn!(
-                attempt = retry.attempt,
-                next_delay_ms = retry.next_delay_ms,
-                error = ?retry.error,
-                "GeoIP download failed; retrying"
-            );
-        })
-        .call_async(|ms| tokio::time::sleep(Duration::from_millis(ms)))
-        .await
-        .map_err(|error| {
-            let attempts = error.attempts();
-            error
-                .into_cause()
-                .map_or_else(
-                    || anyhow::anyhow!("GeoIP download retry halted"),
-                    anyhow::Error::new,
-                )
-                .context(format!("download GeoIP database ({attempts} attempts)"))
-        })?
-        .into_inner();
+    let compressed = fetch_with_retry().await?;
 
     let target = path.to_owned();
     tokio::task::spawn_blocking(move || decompress_database(&compressed, &target))

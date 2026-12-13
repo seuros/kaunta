@@ -134,7 +134,7 @@ pub fn direct_peer_ip(request: &Request) -> Option<IpAddr> {
     request
         .extensions()
         .get_ref::<SocketInfo>()
-        .map(|info| info.peer_addr().ip_addr)
+        .map(|info| info.peer_addr().ip_addr())
 }
 
 /// Resolve which proxy mode governs a request: the website's own setting wins

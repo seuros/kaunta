@@ -1,10 +1,13 @@
+use std::time::Duration;
+
 use super::{RECONNECT_BACKOFF, reconnect_delay};
 
 #[test]
-fn reconnect_failures_saturate_below_max_attempts() {
-    let mut failures = 0;
+fn reconnect_delay_never_exceeds_the_cap() {
+    let mut backoff = RECONNECT_BACKOFF;
     for _ in 0..1_000 {
-        reconnect_delay(&mut failures);
+        let delay = reconnect_delay(&mut backoff);
+        assert!(delay <= Duration::from_secs(30), "{delay:?}");
+        assert!(delay >= Duration::from_millis(500), "{delay:?}");
     }
-    assert_eq!(failures, RECONNECT_BACKOFF.max_attempts - 1);
 }

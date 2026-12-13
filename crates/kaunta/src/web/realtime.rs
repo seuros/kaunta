@@ -1,6 +1,6 @@
 use std::{convert::Infallible, time::Duration};
 
-use chrono_machines::{BackoffStrategy as _, ExponentialBackoff};
+use chrono_machines::{Exponential, Retry, Strategy};
 use rama::{
     Service,
     bytes::Bytes,
@@ -24,12 +24,12 @@ use crate::web::{
 const BROADCAST_CAPACITY: usize = 512;
 /// LISTEN reconnect pacing: ~1s doubling to 30s, reset once connected.
 /// `max_attempts` is never reached; the failure count saturates below it.
-const RECONNECT_BACKOFF: ExponentialBackoff = ExponentialBackoff {
-    max_attempts: u8::MAX,
-    base_delay_ms: 1_000,
-    multiplier: 2.0,
-    max_delay_ms: 30_000,
-    jitter_factor: 0.5,
+const RECONNECT_BACKOFF: Retry = {
+    let Some(shape) = Exponential::new(Duration::from_secs(1), 2.0, Duration::from_secs(30), 0.5)
+    else {
+        panic!("reconnect backoff shape is valid");
+    };
+    Retry::new(Strategy::Exponential(shape), None)
 };
 const PING_INTERVAL: Duration = Duration::from_secs(30);
 
@@ -64,7 +64,7 @@ impl Default for RealtimeHub {
 }
 
 pub async fn listen(pool: sqlx::PgPool, hub: RealtimeHub) {
-    let mut failures = 0u8;
+    let mut backoff = RECONNECT_BACKOFF;
     loop {
         let mut listener = match crate::db::realtime::connect_listener(&pool).await {
             Ok(listener) => {
@@ -72,12 +72,12 @@ pub async fn listen(pool: sqlx::PgPool, hub: RealtimeHub) {
                     channel = crate::db::realtime::CHANNEL_NAME,
                     "realtime PostgreSQL listener connected"
                 );
-                failures = 0;
+                backoff.succeeded();
                 listener
             }
             Err(error) => {
                 tracing::warn!(?error, "failed to connect realtime PostgreSQL listener");
-                tokio::time::sleep(reconnect_delay(&mut failures)).await;
+                tokio::time::sleep(reconnect_delay(&mut backoff)).await;
                 continue;
             }
         };
@@ -92,18 +92,15 @@ pub async fn listen(pool: sqlx::PgPool, hub: RealtimeHub) {
             }
         }
 
-        tokio::time::sleep(reconnect_delay(&mut failures)).await;
+        tokio::time::sleep(reconnect_delay(&mut backoff)).await;
     }
 }
 
-fn reconnect_delay(failures: &mut u8) -> Duration {
-    *failures = failures
-        .saturating_add(1)
-        .min(RECONNECT_BACKOFF.max_attempts - 1);
-    let ms = RECONNECT_BACKOFF
-        .delay(*failures, &mut chrono_machines::rand::rng())
-        .unwrap_or(RECONNECT_BACKOFF.max_delay_ms);
-    Duration::from_millis(ms)
+fn reconnect_delay(backoff: &mut Retry) -> Duration {
+    // An unbounded budget never refuses; the cap is the fallback regardless.
+    backoff
+        .failed(rand::random())
+        .unwrap_or(Duration::from_secs(30))
 }
 
 pub async fn websocket(State(state): State<AppState>, request: Request) -> Response {

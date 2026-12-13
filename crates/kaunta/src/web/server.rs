@@ -2,7 +2,7 @@ use std::{convert::Infallible, sync::Arc, time::Duration};
 
 use rama::{
     Layer,
-    graceful::Shutdown,
+    graceful::Scope,
     http::{
         HeaderName, HeaderValue, Request, Response, StatusCode,
         layer::{
@@ -18,7 +18,6 @@ use rama::{
         },
     },
     net::address::SocketAddress,
-    rt::Executor,
     tcp::server::TcpListener,
     telemetry::tracing::Level,
 };
@@ -29,9 +28,10 @@ use crate::web::{
 };
 
 pub async fn serve(state: AppState, port: u16) -> anyhow::Result<()> {
-    let graceful = Shutdown::default();
-    let executor = Executor::graceful(graceful.guard());
-    let listener = TcpListener::bind_address(SocketAddress::default_ipv4(port), executor.clone())
+    let scope = Scope::new()
+        .with_default_signal()
+        .with_grace(Duration::from_secs(30));
+    let listener = TcpListener::bind_address(SocketAddress::default_ipv4(port), scope.clone_weak())
         .await
         .map_err(|error| anyhow::anyhow!("{error}"))?;
     let realtime_listener =
@@ -51,7 +51,8 @@ pub async fn serve(state: AppState, port: u16) -> anyhow::Result<()> {
         }
     });
 
-    graceful.spawn_task(async move {
+    let server = scope.clone_weak();
+    scope.spawn_task(async move {
         let version = HeaderValue::from_static(state.version);
         let mcp_enabled = state.config.mcp;
         let router = Router::new_with_state(state)
@@ -159,14 +160,10 @@ pub async fn serve(state: AppState, port: u16) -> anyhow::Result<()> {
             .make_span_with(DefaultMakeSpan::new().with_level(Level::INFO))
             .on_response(DefaultOnResponse::new().with_level(Level::INFO))
             .into_layer(app);
-        listener
-            .serve(HttpServer::auto(executor).service(app))
-            .await;
+        listener.serve(HttpServer::auto(server).service(app)).await;
     });
 
-    graceful
-        .shutdown_with_limit(Duration::from_secs(30))
-        .await?;
+    scope.join().await?;
     realtime_listener.abort();
     backup_sweeper.abort();
     let _ = realtime_listener.await;

@@ -15,7 +15,7 @@ use crate::domain::{
 };
 use rama::{
     Layer,
-    graceful::{Shutdown, default_signal},
+    graceful::{Scope, default_signal},
     http::{
         Request, Response, StatusCode,
         body::util::BodyExt as _,
@@ -29,7 +29,6 @@ use rama::{
         },
     },
     net::address::SocketAddress,
-    rt::Executor,
     tcp::server::TcpListener,
 };
 use serde::{Deserialize, Serialize};
@@ -157,14 +156,15 @@ pub async fn check_status(config: &Config) -> SetupStatus {
 pub async fn serve(config_path: PathBuf, port: u16) -> anyhow::Result<bool> {
     let (completion, mut completion_rx) = mpsc::channel(1);
     let completed = Arc::new(AtomicBool::new(false));
-    let shutdown = Shutdown::new(async move {
-        tokio::select! {
-            () = default_signal() => {}
-            _ = completion_rx.recv() => {}
-        }
-    });
-    let executor = Executor::graceful(shutdown.guard());
-    let listener = TcpListener::bind_address(SocketAddress::default_ipv4(port), executor.clone())
+    let scope = Scope::new()
+        .with_signal(async move {
+            tokio::select! {
+                () = default_signal() => {}
+                _ = completion_rx.recv() => {}
+            }
+        })
+        .with_grace(Duration::from_secs(5));
+    let listener = TcpListener::bind_address(SocketAddress::default_ipv4(port), scope.clone_weak())
         .await
         .map_err(|error| anyhow::anyhow!("{error}"))?;
     let state = SetupState {
@@ -179,7 +179,8 @@ pub async fn serve(config_path: PathBuf, port: u16) -> anyhow::Result<bool> {
         "setup wizard available"
     );
 
-    shutdown.spawn_task(async move {
+    let server = scope.clone_weak();
+    scope.spawn_task(async move {
         let router = Router::new_with_state(state)
             .with_get("/", setup_redirect)
             .with_get("/up", up)
@@ -193,12 +194,10 @@ pub async fn serve(config_path: PathBuf, port: u16) -> anyhow::Result<bool> {
             .with_get("/favicon.ico", assets::favicon);
         let router = Arc::new(ErrorHandler::new(router));
         let app = TraceLayer::new_for_http().into_layer(router);
-        listener
-            .serve(HttpServer::auto(executor).service(app))
-            .await;
+        listener.serve(HttpServer::auto(server).service(app)).await;
     });
 
-    let _ = shutdown.shutdown_with_limit(Duration::from_secs(5)).await;
+    let _ = scope.join().await;
     Ok(completed.load(Ordering::Acquire))
 }
 

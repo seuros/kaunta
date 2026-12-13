@@ -14,28 +14,28 @@ repository = "https://github.com/seuros/kaunta"
 authors = ["Abdelkader Boudih <oss@seuros.com>"]
 
 [workspace.dependencies]
-anyhow = "1.0.102"
-base64 = "0.22.1"
-bcrypt = "0.17.1"
-chrono-machines = { version = "0.8.0", features = ["async"] }
+anyhow = "1.0.105"
+base64 = "0.23.1"
+bcrypt = "0.19.3"
+chrono-machines = "0.13.0"
 usage-rs = "7.6.0"
 hex = "0.4.3"
 include_dir = "0.7.4"
 flate2 = "1"
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
-maud = "0.27.0"
-mcp-host = { version = "0.29.0", features = ["http", "macros"] }
-md5 = "0.8.0"
-rand = "0.10.0"
-rama = { version = "0.4.0", features = ["http-full", "rustls"] }
+maud = "0.28.0"
+mcp-host = { version = "0.30.0", features = ["http", "macros"] }
+md5 = "0.8.1"
+rand = "0.10.5"
+rama = { version = "0.5.0", features = ["http-full", "rustls", "ua"] }
 rpassword = "7"
-schemars = "1.0.0-alpha.20"
+schemars = "1.2.3"
 semver = "1"
-serde = { version = "1.0.228", features = ["derive"] }
-serde_json = "1.0.149"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
 serde_yaml_ng = "0.10.0"
-sha2 = "0.11.0"
-sqlx = { version = "0.9.0", default-features = false, features = [
+sha2 = "0.11.3"
+sqlx = { version = "0.9.1", default-features = false, features = [
     "runtime-tokio",
     "tls-rustls-ring",
     "postgres",
@@ -44,12 +44,12 @@ sqlx = { version = "0.9.0", default-features = false, features = [
     "json",
     "macros",
 ] }
-state-machines = { version = "0.21.1", features = ["async", "dynamic"] }
+state-machines = { version = "0.36.2", features = ["async", "dynamic"] }
 tar = "0.4"
-thiserror = "2.0.18"
+thiserror = "2.0.21"
 throttle-machines = "0.6.1"
-time = { version = "=0.3.47", features = ["serde", "serde-well-known", "formatting", "parsing"] }
-tokio = { version = "1.52.0", features = [
+time = { version = "0.3.55", features = ["serde", "serde-well-known", "formatting", "parsing"] }
+tokio = { version = "1.54.2", features = [
     "macros",
     "rt-multi-thread",
     "signal",
@@ -58,13 +58,13 @@ tokio = { version = "1.52.0", features = [
     "fs",
     "process",
 ] }
-toml = "1.1.4"
+toml = "1.2.3"
 tracing = "0.1.44"
-tracing-subscriber = { version = "0.3.22", features = ["env-filter", "fmt", "json"] }
-url = "2.5.8"
-uuid = { version = "1.23.0", features = ["serde", "v4", "v7"] }
+tracing-subscriber = { version = "0.3.23", features = ["env-filter", "fmt", "json"] }
+url = "2.5.9"
+uuid = { version = "1.29.3", features = ["serde", "v4", "v7"] }
 crc32fast = "1.5"
-celes = { version = "3.0.0", default-features = false }
+celes = { version = "3.0.1", default-features = false }
 chromiumoxide = "0.9"
 tempfile = "3"
 
