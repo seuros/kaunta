@@ -2,9 +2,9 @@ name: Tests
 
 on:
   push:
-    branches: [master, main]
+    branches: [master]
   pull_request:
-    branches: [master, main]
+    branches: [master]
 
 permissions:
   contents: read
@@ -32,29 +32,28 @@ jobs:
         with:
           toolchain: 1.100.0
           components: rustfmt, clippy
-      - uses: actions/cache@v6
+      - name: Set up mbx
+        uses: jdx/mr-boxington-action@v1
         with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
-          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
+          backend: github
+          github-cache-mode: target
+          cache-generation: kaunta-ci-${{ hashFiles('Cargo.lock') }}
       - name: Check formatting
         run: cargo fmt --all -- --check
       - name: Check workspace
-        run: cargo check --workspace --all-targets
+        run: mbx check --workspace --all-targets
       - name: Run Clippy
-        run: cargo clippy --workspace --all-targets --no-deps
+        run: mbx clippy --workspace --all-targets --no-deps
       - name: Run tests
-        run: cargo test --workspace -- --test-threads=1
+        run: mbx test --workspace -- --test-threads=1
       - name: Run PostgreSQL regressions
         env:
           KAUNTA_TEST_DATABASE_URL: postgresql://kaunta:test@127.0.0.1:5432/kaunta_test?sslmode=disable
-        run: cargo test --workspace database_ -- --ignored --test-threads=1
+        run: mbx test --workspace database_ -- --ignored --test-threads=1
       - name: Build release binary
-        run: cargo build --release -p kaunta
+        run: mbx build --release -p kaunta
       - name: Run browser e2e suite
         env:
           KAUNTA_E2E_ADMIN_URL: postgresql://kaunta:test@127.0.0.1:5432/kaunta_test?sslmode=disable
           CHROME: /usr/bin/google-chrome
-        run: cargo test -p kaunta-e2e -- --ignored --test-threads=1
+        run: mbx test -p kaunta-e2e -- --ignored --test-threads=1
