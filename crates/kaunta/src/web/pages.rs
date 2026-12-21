@@ -8,6 +8,10 @@ fn asset(path: &str) -> String {
 }
 
 fn head(title: &str) -> Html {
+    head_with_scripts(title, false, false)
+}
+
+fn head_with_scripts(title: &str, include_cleospark: bool, include_map: bool) -> Html {
     html! {
         head {
             meta charset="utf-8";
@@ -15,7 +19,13 @@ fn head(title: &str) -> Html {
             title { (title) }
             link rel="stylesheet" href=(asset("/assets/global.css"));
             link rel="stylesheet" href=(asset("/assets/portal.css"));
+            @if include_cleospark {
+                script src=(asset("/assets/vendor/cleospark.min.js")) defer {}
+            }
             script src=(asset("/assets/js/portal.js")) defer {}
+            @if include_map {
+                script src=(asset("/assets/js/map.js")) defer {}
+            }
             script type="module" src=(asset("/assets/datastar.js")) {}
         }
     }
@@ -98,10 +108,12 @@ pub fn dashboard(title: &str, version: &str) -> Html {
         "Object.assign({signals}, {{selectedWebsite: localStorage.getItem('kaunta.website') || '', \
          days: localStorage.getItem('kaunta.days') || '7'}})"
     );
+    let include_cleospark = matches!(title, "Dashboard" | "Map");
+    let include_map = title == "Map";
     html! {
         (DOCTYPE)
         html lang="en" {
-            (head(&format!("{title} - Kaunta")))
+            (head_with_scripts(&format!("{title} - Kaunta"), include_cleospark, include_map))
             body {
                 header {
                     nav {
@@ -143,10 +155,6 @@ pub fn dashboard(title: &str, version: &str) -> Html {
                             "Websites" => { (websites()) },
                             "Goals" => { (goals()) },
                             "Map" => {
-                                script src=(asset("/assets/vendor/d3-array.min.js")) {}
-                                script src=(asset("/assets/vendor/d3-geo.min.js")) {}
-                                script src=(asset("/assets/vendor/topojson-client.min.js")) {}
-                                script src=(asset("/assets/js/map.js")) {}
                                 div data-effect=(format!("if ($selectedWebsite) @get('/api/dashboard/map?' + window.kaunta.query($selectedWebsite, $days, {FILTERS}))")) {}
                                 (filter_chips())
                                 h2 { "Visitors by country" }
@@ -154,7 +162,9 @@ pub fn dashboard(title: &str, version: &str) -> Html {
                                     data-attr:href=(format!("'/api/dashboard/export?' + window.kaunta.query($selectedWebsite, $days, {FILTERS}) + '&type=countries'")) { "Export CSV" }
                                 p { "Total visitors: " span data-text="$mapTotalVisitors" {} }
                                 p data-show="$mapError" data-text="$mapError" role="alert" {}
-                                div id="choropleth-map" data-effect="window.kaunta.choropleth($_mapData, $websitesLoading || (!!$selectedWebsite && $mapLoading), $mapError)" {}
+                                div id="choropleth-map"
+                                    data-world-paths=(asset("/assets/data/world-paths.json"))
+                                    data-effect="window.kaunta.choropleth($_mapData, $websitesLoading || (!!$selectedWebsite && $mapLoading), $mapError)" {}
                                 div data-effect="window.kaunta.table('country-data', $_mapData, ['country_name', 'visitors', 'percentage'], $websitesLoading || (!!$selectedWebsite && $mapLoading), $mapError, {signal: '$filterCountry', key: 'country'})" {}
                                 (table("country-data", &["Country", "Visitors", "Share (%)"]))
                             },

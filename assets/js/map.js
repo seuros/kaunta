@@ -1,123 +1,150 @@
 /**
- * Kaunta Map: SVG choropleth built from the vendored world-atlas TopoJSON.
- *
- * No tiles, no WebGL: topojson-client decodes assets/data/countries-110m.json,
- * d3-geo projects it, and this file paints <path> fills from the map signal.
- * Country matching keys on ISO 3166-1 numeric codes, which is what both the
- * world-atlas feature ids and the server's `code` field carry.
+ * Kaunta Map: SVG choropleth rendered via cleospark/map using the shared
+ * pre-projected world-paths.json (no runtime projection libraries).
  *
  * Data flows via Datastar: the Map tab's data-effect calls
  * window.kaunta.choropleth($_mapData) whenever the signal changes.
  */
+(() => {
+  "use strict";
 
-(function () {
-  var WIDTH = 960;
-  var HEIGHT = 500;
+  const SVG_NS = "http://www.w3.org/2000/svg";
+  const RAMP = ["#b7d3f6", "#6da7ec", "#2a78d6", "#1c5cab", "#0d366b"];
+  const EMPTY = "var(--map-empty, #eceae5)";
 
-  var featuresPromise = null;
-  var rendered = null;
-  var renderVersion = 0;
+  let pathsPromise = null;
+  let rendered = null;
+  let renderVersion = 0;
+  let tipEl = null;
 
-  function loadFeatures() {
-    if (!featuresPromise) {
-      featuresPromise = fetch("/assets/data/countries-110m.json")
-        .then(function (response) {
-          if (!response.ok) throw new Error("topology fetch failed: " + response.status);
-          return response.json();
-        })
-        .then(function (topology) {
-          return topojson.feature(topology, topology.objects.countries).features;
-        });
+  function loadPaths(url) {
+    if (!pathsPromise) {
+      pathsPromise = fetch(url).then((response) => {
+        if (!response.ok) throw new Error(`world paths fetch failed: ${response.status}`);
+        return response.json();
+      });
     }
-    return featuresPromise;
+    return pathsPromise;
   }
 
-  function colorFor(visitors, maxVisitors) {
-    if (!visitors) return "var(--map-empty, #eceae5)";
-    var intensity = visitors / maxVisitors;
-    if (intensity < 0.2) return "#b7d3f6";
-    if (intensity < 0.4) return "#6da7ec";
-    if (intensity < 0.6) return "#2a78d6";
-    if (intensity < 0.8) return "#1c5cab";
-    return "#0d366b";
+  function ensureTip() {
+    if (!tipEl) {
+      tipEl = document.createElement("div");
+      tipEl.className = "cs-tip";
+      tipEl.setAttribute("role", "tooltip");
+      tipEl.hidden = true;
+      document.body.append(tipEl);
+    }
+    return tipEl;
   }
 
-  function buildSvg(container, features) {
-    var projection = d3.geoNaturalEarth1().fitSize([WIDTH, HEIGHT], {
-      type: "FeatureCollection",
-      features: features,
-    });
-    var path = d3.geoPath(projection);
+  function showTip(text, clientX, clientY) {
+    const tip = ensureTip();
+    tip.textContent = text;
+    tip.hidden = false;
+    const rect = tip.getBoundingClientRect();
+    const left = Math.min(window.innerWidth - rect.width - 8, Math.max(8, clientX + 12));
+    const top = Math.max(8, clientY - rect.height - 10);
+    tip.style.left = `${left}px`;
+    tip.style.top = `${top}px`;
+  }
 
-    var svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    svg.setAttribute("viewBox", "0 0 " + WIDTH + " " + HEIGHT);
+  function hideTip() {
+    if (tipEl) tipEl.hidden = true;
+  }
+
+  function buildSvg(container, layout) {
+    const svg = document.createElementNS(SVG_NS, "svg");
+    svg.setAttribute("class", "cs-map");
+    svg.setAttribute("viewBox", layout.viewBox);
     svg.setAttribute("role", "img");
     svg.setAttribute("aria-label", "Visitors by country");
-    svg.style.width = "100%";
-    svg.style.height = "auto";
 
-    var pathsById = {};
-    features.forEach(function (feature) {
-      var d = path(feature);
-      if (!d) return;
-      var el = document.createElementNS("http://www.w3.org/2000/svg", "path");
-      el.setAttribute("d", d);
+    const pathsByCode = new Map();
+    for (const region of layout.regions) {
+      const el = document.createElementNS(SVG_NS, "path");
+      el.setAttribute("data-code", region.code);
+      el.setAttribute("d", region.d);
       el.setAttribute("stroke", "var(--map-border, #ffffff)");
       el.setAttribute("stroke-width", "0.5");
-      var title = document.createElementNS("http://www.w3.org/2000/svg", "title");
-      el.appendChild(title);
-      svg.appendChild(el);
-      pathsById[String(feature.id)] = { el: el, title: title, name: (feature.properties || {}).name || "" };
+      const title = document.createElementNS(SVG_NS, "title");
+      el.append(title);
+      svg.append(el);
+      pathsByCode.set(region.code, {el, title, tip: region.name});
+    }
+
+    svg.addEventListener("pointermove", (event) => {
+      const target = event.target instanceof Element ? event.target.closest("path[data-code]") : null;
+      const node = target ? pathsByCode.get(target.getAttribute("data-code")) : null;
+      if (node && node.tip) showTip(node.tip, event.clientX, event.clientY);
+      else hideTip();
     });
+    svg.addEventListener("pointerleave", hideTip);
 
     container.replaceChildren(svg);
-    return { svg: svg, pathsById: pathsById };
+    return {svg, pathsByCode};
   }
 
-  function fill(pathsById, data) {
-    var byCode = {};
-    var maxVisitors = 0;
-    (data || []).forEach(function (entry) {
-      byCode[String(entry.code)] = entry;
-      if (entry.visitors > maxVisitors) maxVisitors = entry.visitors;
-    });
-
-    Object.keys(pathsById).forEach(function (id) {
-      var node = pathsById[id];
-      var entry = byCode[id];
-      node.el.setAttribute("fill", colorFor(entry ? entry.visitors : 0, maxVisitors || 1));
-      node.title.textContent = entry
-        ? node.name + " · " + entry.visitors.toLocaleString() + " visitors (" + entry.percentage.toFixed(1) + "%)"
-        : node.name;
-    });
+  function applyLayout(pathsByCode, layout, byCode) {
+    for (const region of layout.regions) {
+      const node = pathsByCode.get(region.code);
+      if (!node) continue;
+      const entry = byCode.get(region.code);
+      node.el.setAttribute("fill", region.color);
+      if (region.value > 0) node.el.setAttribute("data-active", "true");
+      else node.el.removeAttribute("data-active");
+      const label = entry
+        ? `${region.name} · ${Number(entry.visitors).toLocaleString()} visitors (${Number(entry.percentage).toFixed(1)}%)`
+        : region.name;
+      node.title.textContent = label;
+      node.tip = label;
+    }
   }
 
   window.kaunta = window.kaunta || {};
   window.kaunta.choropleth = function (data, loading, error) {
-    var container = document.getElementById("choropleth-map");
-    if (!container || typeof topojson === "undefined" || typeof d3 === "undefined") return;
-    var version = ++renderVersion;
-    container.setAttribute("aria-busy", String(!!loading));
-    if (loading || error || !(data || []).some(function (entry) { return entry.visitors > 0; })) {
+    const container = document.getElementById("choropleth-map");
+    if (!container || !window.cleospark?.layoutWorldMap) return;
+    const version = ++renderVersion;
+    container.setAttribute("aria-busy", String(Boolean(loading)));
+    if (loading || error || !(data || []).some((entry) => entry.visitors > 0)) {
+      hideTip();
+      rendered = null;
       container.replaceChildren(window.kaunta.emptyState(
         loading ? "Loading visitor locations…" : error ? "Visitor locations could not be loaded." : "No visitor locations in this period.",
-        loading || error ? "" : "Countries will appear as visits arrive.", !!loading));
+        loading || error ? "" : "Countries will appear as visits arrive.",
+        Boolean(loading),
+      ));
       return;
     }
-    if (rendered && rendered.svg.isConnected) {
-      fill(rendered.pathsById, data);
-      return;
+
+    const byCode = new Map();
+    const mapData = [];
+    for (const entry of data || []) {
+      const code = window.cleospark.normalizeIsoCode(String(entry.code));
+      byCode.set(code, entry);
+      mapData.push({code, value: Number(entry.visitors)});
     }
-    loadFeatures()
-      .then(function (features) {
+
+    const renderWith = (paths) => {
+      const layout = window.cleospark.layoutWorldMap(paths, mapData, {ramp: RAMP, emptyColor: EMPTY});
+      if (!rendered || !rendered.svg.isConnected) {
+        rendered = buildSvg(container, layout);
+      }
+      applyLayout(rendered.pathsByCode, layout, byCode);
+    };
+
+    loadPaths(container.dataset.worldPaths || "/assets/data/world-paths.json")
+      .then((paths) => {
         if (version !== renderVersion) return;
-        rendered = buildSvg(container, features);
-        fill(rendered.pathsById, data);
+        renderWith(paths);
       })
-      .catch(function () {
+      .catch(() => {
         if (version !== renderVersion) return;
+        hideTip();
+        rendered = null;
         container.replaceChildren(window.kaunta.emptyState("The map could not be loaded.", "Visitor locations are listed below."));
-        featuresPromise = null;
+        pathsPromise = null;
       });
   };
 })();
