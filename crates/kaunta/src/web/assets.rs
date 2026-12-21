@@ -96,6 +96,14 @@ pub async fn datastar_source_map() -> Response {
     immutable(DatastarSourceMap::new().into_response())
 }
 
+pub async fn world_paths() -> Response {
+    immutable(bytes_response(
+        StatusCode::OK,
+        "application/json",
+        crate::mcp::resources::WORLD_PATHS.as_bytes(),
+    ))
+}
+
 fn immutable(mut response: Response) -> Response {
     set_header(
         &mut response,
@@ -116,4 +124,60 @@ pub async fn favicon() -> Response {
         "public, max-age=31536000, immutable",
     );
     response
+}
+
+#[cfg(test)]
+mod tests {
+    use rama::http::BodyExtractExt as _;
+
+    use super::*;
+
+    #[tokio::test]
+    async fn world_paths_and_cleospark_assets_replace_d3_vendor_files() {
+        // Failure mode: shared world-paths route breaks JSON/cache headers, cleospark bundle
+        // is missing from include_dir!, or deleted D3/TopoJSON files remain embedded.
+        let wp = world_paths().await;
+        assert_eq!(wp.status(), StatusCode::OK);
+        assert_eq!(
+            wp.headers()
+                .get(header::CONTENT_TYPE)
+                .and_then(|v| v.to_str().ok()),
+            Some("application/json")
+        );
+        assert_eq!(
+            wp.headers()
+                .get(header::CACHE_CONTROL)
+                .and_then(|v| v.to_str().ok()),
+            Some("public, max-age=31536000, immutable")
+        );
+        let wp_body = wp.into_body().try_into_string().await.expect("utf8 body");
+        assert!(wp_body.starts_with('{') && wp_body.contains("\"840\""));
+
+        let cs = asset(Path(AssetPath {
+            path: "vendor/cleospark.min.js".to_owned(),
+        }))
+        .await;
+        assert_eq!(cs.status(), StatusCode::OK);
+        assert_eq!(
+            cs.headers()
+                .get(header::CONTENT_TYPE)
+                .and_then(|v| v.to_str().ok()),
+            Some("application/javascript; charset=utf-8")
+        );
+        let cs_body = cs.into_body().try_into_string().await.expect("utf8 body");
+        assert!(cs_body.contains("mountChart") && cs_body.contains("layoutWorldMap"));
+
+        for removed in [
+            "vendor/d3-array.min.js",
+            "vendor/d3-geo.min.js",
+            "vendor/topojson-client.min.js",
+            "data/countries-110m.json",
+        ] {
+            let resp = asset(Path(AssetPath {
+                path: removed.to_owned(),
+            }))
+            .await;
+            assert_eq!(resp.status(), StatusCode::NOT_FOUND, "{removed}");
+        }
+    }
 }

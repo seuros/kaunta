@@ -71,27 +71,152 @@
     }
     select.value = selected;
   }
+  let pageviewsChart = null;
+  let pageviewsDaily = false;
+  let pageviewsKey = "";
+  const DAY_MS = 86_400_000;
+  const utcStamp = new Intl.DateTimeFormat("en-US", {
+    month: "short", day: "numeric", hour: "2-digit", minute: "2-digit",
+    hour12: false, timeZone: "UTC",
+  });
+  const utcDay = new Intl.DateTimeFormat("en-US", {
+    month: "short", day: "numeric", year: "numeric", timeZone: "UTC",
+  });
+  function bucketSeries(items) {
+    const parsed = [];
+    let minMs = Infinity;
+    let maxMs = -Infinity;
+    let total = 0;
+    for (const item of items) {
+      const ms = Date.parse(item.timestamp);
+      if (!Number.isFinite(ms)) continue;
+      const value = Number(item.value) || 0;
+      parsed.push([ms, value]);
+      if (ms < minMs) minMs = ms;
+      if (ms > maxMs) maxMs = ms;
+      total += value;
+    }
+    if (!parsed.length) return {x: [], y: [], daily: false, key: ""};
+    const key = `${parsed.length}:${minMs}:${maxMs}:${total}`;
+    if (parsed.length > 96 && (maxMs - minMs) > 7 * DAY_MS) {
+      const byDay = new Map();
+      for (const [ms, value] of parsed) {
+        const dayMs = Math.floor(ms / DAY_MS) * DAY_MS;
+        byDay.set(dayMs, (byDay.get(dayMs) || 0) + value);
+      }
+      const days = Array.from(byDay.entries()).sort((a, b) => a[0] - b[0]);
+      return {
+        x: days.map(([ms]) => new Date(ms)),
+        y: days.map(([, value]) => value),
+        daily: true,
+        key,
+      };
+    }
+    return {
+      x: parsed.map(([ms]) => new Date(ms)),
+      y: parsed.map(([, value]) => value),
+      daily: false,
+      key,
+    };
+  }
+  function yAxisSpec(values) {
+    const peak = Math.max(0, ...values);
+    if (peak <= 4) {
+      const top = Math.max(2, Math.ceil(peak));
+      return {min: 0, max: top, grid: true, ticks: Array.from({length: top + 1}, (_, i) => i)};
+    }
+    const rawStep = peak / 4;
+    const mag = 10 ** Math.floor(Math.log10(rawStep));
+    const norm = rawStep / mag;
+    const factor = norm <= 1 ? 1 : norm <= 2 ? 2 : norm <= 5 ? 5 : 10;
+    const step = Math.max(1, factor * mag);
+    const top = Math.ceil(peak / step) * step;
+    const ticks = [];
+    for (let value = 0; value <= top; value += step) ticks.push(value);
+    return {min: 0, max: top, grid: true, ticks};
+  }
+  function chartTooltip(ctx) {
+    const frag = document.createDocumentFragment();
+    const when = ctx.x instanceof Date && !Number.isNaN(ctx.x.getTime())
+      ? (pageviewsDaily ? `${utcDay.format(ctx.x)} (UTC)` : `${utcStamp.format(ctx.x)} UTC`)
+      : String(ctx.x ?? "");
+    const head = node("div", when);
+    head.className = "cs-tip-head";
+    frag.append(head);
+    const items = ctx.mode === "point" ? [ctx] : ctx.items;
+    for (const item of items) {
+      const row = node("div");
+      row.className = "cs-tip-row";
+      const swatch = node("span");
+      swatch.className = "cs-tip-swatch";
+      swatch.style.backgroundColor = item.color || "#2a78d6";
+      row.append(
+        swatch,
+        node("span", item.series.label || item.series.id),
+        node("strong", Number(item.y).toLocaleString()),
+      );
+      frag.append(row);
+    }
+    return frag;
+  }
+  function destroyChart() {
+    if (pageviewsChart) {
+      pageviewsChart.destroy();
+      pageviewsChart = null;
+    }
+    pageviewsKey = "";
+  }
   function chart(items, loading = false, error = false) {
     const target = byId("pageviews-chart");
+    if (!target) return;
     target.setAttribute("aria-busy", String(loading));
     if (loading || error || !items.some((item) => Number(item.value) > 0)) {
+      destroyChart();
       target.replaceChildren(emptyState(loading ? "Loading pageviews…" : error ? "Pageviews could not be loaded." : "No pageviews in this period.",
         loading || error ? "" : "Your first visit will bring this chart to life.", loading));
       return;
     }
-    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    svg.setAttribute("viewBox", "0 0 800 200");
-    svg.setAttribute("role", "img");
-    svg.setAttribute("aria-label", "Pageviews over time; values in the chart data table");
-    const line = document.createElementNS(svg.namespaceURI, "polyline");
-    const maximum = Math.max(1, ...items.map((item) => item.value));
-    line.setAttribute("points", items.map((item, i) =>
-      `${10 + i * 780 / Math.max(1, items.length - 1)},${190 - item.value / maximum * 180}`).join(" "));
-    line.setAttribute("fill", "none");
-    line.setAttribute("stroke", "#3b82f6");
-    line.setAttribute("stroke-width", "3");
-    svg.append(line);
-    target.replaceChildren(svg);
+    const cs = window.cleospark;
+    if (!cs?.mountChart) return;
+    const series = bucketSeries(items);
+    if (!series.x.length) return;
+    if (pageviewsChart && target.querySelector(".cs-root") && series.key === pageviewsKey) return;
+    pageviewsDaily = series.daily;
+    pageviewsKey = series.key;
+    const spec = {
+      kind: "area",
+      title: series.daily ? "Daily pageviews (UTC)" : "Hourly pageviews (UTC)",
+      ariaLabel: "Pageviews over time; values in the chart data table",
+      height: 260,
+      padding: {top: 12, right: 16, bottom: 26, left: 44},
+      data: {
+        x: series.x,
+        series: [{
+          id: "pageviews",
+          label: "Pageviews",
+          y: series.y,
+          kind: "area",
+          curve: "monotone",
+          color: "#2a78d6",
+          fillOpacity: 0.14,
+          strokeWidth: 2,
+          showPoints: "auto",
+        }],
+      },
+      xAxis: {scale: "time", timeZone: "UTC", grid: true},
+      yAxis: yAxisSpec(series.y),
+      zoomable: false,
+      tooltip: chartTooltip,
+    };
+    if (pageviewsChart && target.querySelector(".cs-root")) {
+      pageviewsChart.update(spec);
+    } else {
+      destroyChart();
+      pageviewsDaily = series.daily;
+      pageviewsKey = series.key;
+      target.replaceChildren();
+      pageviewsChart = cs.mountChart(target, spec);
+    }
   }
   async function jsonRequest(url, method, data) {
     const response = await fetch(url, {
