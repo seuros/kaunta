@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.124.0](https://github.com/seuros/kaunta/compare/v0.123.0...v0.124.0) (2026-12-29)
+
+
+### Features
+
+* **web:** replace D3 map and raw polyline with cleospark ([#149](https://github.com/seuros/kaunta/issues/149)) ([ec2ff7c](https://github.com/seuros/kaunta/commit/ec2ff7cb3d4647109f4427dcfc4b2ed3a93d1695))
+
 ## [0.123.0](https://github.com/seuros/kaunta/compare/v0.122.1...v0.123.0) (2026-12-13)
 
 
