@@ -1,15 +1,10 @@
 #!/usr/bin/env ruby
 # frozen_string_literal: true
 
-# Pre-project the world atlas into SVG paths for the MCP map view.
+# Pre-project a world-atlas countries-110m.json TopoJSON into compact SVG paths
+# shared by the dashboard choropleth and the MCP map view.
 #
-# The MCP App view must be a single self-contained HTML document, so it
-# cannot load d3-geo and topojson at runtime the way the dashboard does.
-# This decodes the topology and projects it once, here, writing a compact
-# {"<iso numeric>": {"n": name, "d": "<path>"}} map the view renders with
-# no libraries at all.
-#
-#   ruby scripts/build_map_paths.rb
+#   ruby scripts/build_map_paths.rb path/to/countries-110m.json
 #
 # Writes crates/kaunta/src/mcp/views/world-paths.json.
 
@@ -17,7 +12,7 @@ require "json"
 require "pathname"
 
 ROOT = Pathname.new(__dir__).parent
-ATLAS = ROOT / "assets/data/countries-110m.json"
+ATLAS = Pathname.new(ARGV[0] || abort("usage: ruby scripts/build_map_paths.rb path/to/countries-110m.json"))
 TARGET = ROOT / "crates/kaunta/src/mcp/views/world-paths.json"
 
 # Equirectangular into a 720x360 viewBox: cheap, recognizable, and the

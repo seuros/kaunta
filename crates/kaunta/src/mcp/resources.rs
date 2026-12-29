@@ -12,13 +12,17 @@ use crate::mcp::tools::realtime_app::REALTIME_URI;
 
 /// Self-contained HTML with no external origins, so the default deny-all
 /// Same self-contained rule; the country outlines are pre-projected at
+/// Pre-projected 720x360 equirectangular world country outlines, shared by the
+/// MCP map panel and `/assets/data/world-paths.json` so the binary stores one copy.
+pub const WORLD_PATHS: &str = include_str!("views/world-paths.json");
+
 /// Every view is delivered as one self-contained document, so the shared
 /// stylesheet, the JSON-RPC bridge, and (for the map) the country outlines
 /// are spliced in here rather than fetched.
 fn render(html: &str) -> String {
     html.replace("__SHARED_CSS__", include_str!("views/shared.css"))
         .replace("__BRIDGE_JS__", include_str!("views/bridge.js"))
-        .replace("__WORLD_PATHS__", include_str!("views/world-paths.json"))
+        .replace("__WORLD_PATHS__", WORLD_PATHS)
 }
 
 /// Views share this: a border helps the panel read as one surface inside a

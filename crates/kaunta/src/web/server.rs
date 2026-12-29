@@ -73,6 +73,7 @@ pub async fn serve(state: AppState, port: u16) -> anyhow::Result<()> {
             .with_get("/favicon.ico", assets::favicon)
             .with_get("/assets/datastar.js", assets::datastar)
             .with_get("/assets/datastar.js.map", assets::datastar_source_map)
+            .with_get("/assets/data/world-paths.json", assets::world_paths)
             .with_get("/assets/{*path}", assets::asset)
             .with_get("/ws/realtime", realtime::websocket)
             .with_get("/api/auth/login", auth::login_sse)

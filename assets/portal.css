@@ -102,22 +102,53 @@ article p { color: var(--text-secondary); }
   color: var(--text-secondary);
 }
 #pageviews-chart {
+  min-height: 15rem;
+}
+#pageviews-chart:has(.empty-state-mini) {
   display: grid;
   align-items: center;
-  min-height: 14rem;
 }
-#pageviews-chart svg {
-  display: block;
-  width: 100%;
-  max-height: 18rem;
-  background: repeating-linear-gradient(to top, #e9eef3 0 1px, transparent 1px 25%);
+#pageviews-chart .cs-root {
+  --cs-bg: var(--bg-primary);
+  --cs-surface: var(--bg-secondary);
+  --cs-surface-2: #e9eef3;
+  --cs-grid: #dde3e9;
+  --cs-axis: #95a5b6;
+  --cs-text: var(--text-primary);
+  --cs-text-muted: var(--text-secondary);
+  --cs-series-1: #2a78d6;
+  --cs-tooltip-bg: #202d3c;
+  --cs-tooltip-fg: #ffffff;
+  --cs-tooltip-border: #334559;
+  --cs-crosshair: #95a5b6;
+  --cs-selection: rgb(42 120 214 / 14%);
+  position: relative;
+  font-family: inherit;
+  color: var(--cs-text);
+  font-variant-numeric: tabular-nums;
 }
-#pageviews-chart polyline {
-  stroke: #2a78d6;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  vector-effect: non-scaling-stroke;
+#pageviews-chart .cs-svg { overflow: visible !important; }
+.cs-tip {
+  position: fixed;
+  z-index: 9999;
+  pointer-events: none;
+  background: var(--cs-tooltip-bg, #202d3c);
+  color: var(--cs-tooltip-fg, #ffffff);
+  border: 1px solid var(--cs-tooltip-border, #334559);
+  border-radius: var(--radius-sm);
+  padding: .5rem .625rem;
+  font-size: .75rem;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 4px 12px rgb(20 38 60 / 18%);
 }
+.cs-tip-head { font-weight: 600; margin-bottom: .25rem; white-space: nowrap; }
+.cs-tip-row { display: flex; align-items: center; gap: .375rem; white-space: nowrap; }
+.cs-tip-row strong { margin-left: auto; padding-left: .5rem; }
+.cs-tip-swatch { width: 8px; height: 8px; border-radius: 2px; flex: none; }
+.cs-crosshair, .cs-brush { position: absolute; inset-block: 0; pointer-events: none; }
+.cs-crosshair { width: 1px; background: var(--cs-crosshair, #95a5b6); }
+.cs-brush { background: var(--cs-selection, rgb(42 120 214 / 14%)); border-inline: 1px solid var(--cs-series-1, #2a78d6); }
 #choropleth-map { padding: var(--space-xl); }
 #choropleth-map:empty { display: none; }
 #choropleth-map svg { display: block; width: 100%; height: auto; max-width: 60rem; margin: auto; }
